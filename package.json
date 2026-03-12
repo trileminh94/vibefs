@@ -1,0 +1,11 @@
+{
+  "name": "indexed-fs",
+  "version": "0.1.0",
+  "description": "Distributed, Content-Addressable, RLE-Optimized Browser File System",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": ["index.js", "src/"]
+}

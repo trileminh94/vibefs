@@ -1,0 +1,655 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IndexedFS Demo</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: #0d1117;
+      color: #e6edf3;
+      font-family: 'Menlo', 'Consolas', 'Monaco', monospace;
+      font-size: 13px;
+      display: flex;
+      height: 100dvh;
+      overflow: hidden;
+    }
+
+    /* ── Sidebar ── */
+    #sidebar {
+      width: 240px;
+      flex-shrink: 0;
+      background: #161b22;
+      border-right: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #sidebar h2 {
+      padding: 14px 16px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+      color: #8b949e;
+      border-bottom: 1px solid #30363d;
+    }
+
+    #tree {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 0;
+    }
+
+    .tree-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 16px;
+      cursor: pointer;
+      user-select: none;
+      color: #c9d1d9;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .tree-item:hover { background: #21262d; }
+    .tree-item.selected { background: #1f3a5c; color: #58a6ff; }
+    .tree-item .icon { flex-shrink: 0; }
+    .tree-item.dir { color: #79c0ff; }
+    .tree-item.file { color: #e6edf3; }
+    .tree-item .size { margin-left: auto; color: #8b949e; font-size: 11px; flex-shrink: 0; }
+
+    /* ── Main ── */
+    #main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Terminal ── */
+    #terminal {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #output {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 16px;
+      line-height: 1.7;
+    }
+
+    .line { display: flex; gap: 8px; align-items: baseline; }
+    .line .prompt { color: #3fb950; flex-shrink: 0; }
+    .line .cmd    { color: #e6edf3; }
+    .out-line     { padding: 1px 0; white-space: pre-wrap; word-break: break-all; }
+    .out-line.err { color: #f85149; }
+    .out-line.ok  { color: #3fb950; }
+    .out-line.info{ color: #8b949e; }
+    .out-line.data{ color: #d2a8ff; }
+    .out-line.warn{ color: #d29922; }
+
+    #input-row {
+      display: flex;
+      align-items: center;
+      border-top: 1px solid #30363d;
+      padding: 10px 16px;
+      gap: 8px;
+      background: #0d1117;
+    }
+
+    #input-row .prompt-label { color: #3fb950; flex-shrink: 0; }
+
+    #cmd-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #e6edf3;
+      font: inherit;
+      caret-color: #58a6ff;
+    }
+
+    /* ── Editor panel ── */
+    #editor-panel {
+      height: 180px;
+      border-top: 1px solid #30363d;
+      display: flex;
+      flex-direction: column;
+      background: #161b22;
+    }
+
+    #editor-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      border-bottom: 1px solid #30363d;
+      font-size: 11px;
+      color: #8b949e;
+    }
+
+    #editor-header .btns { display: flex; gap: 6px; }
+
+    button {
+      padding: 3px 10px;
+      border-radius: 4px;
+      border: 1px solid #30363d;
+      background: #21262d;
+      color: #c9d1d9;
+      font: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    button:hover { background: #30363d; }
+    button.primary { background: #238636; border-color: #2ea043; color: #fff; }
+    button.primary:hover { background: #2ea043; }
+    button.danger { background: #6e1c1c; border-color: #f85149; color: #f85149; }
+    button.danger:hover { background: #8b2222; }
+
+    #editor-path {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: #79c0ff;
+      font: inherit;
+      font-size: 11px;
+      min-width: 160px;
+    }
+
+    #editor-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    #editor-offset {
+      width: 80px;
+      padding: 6px 8px;
+      background: transparent;
+      border: none;
+      border-right: 1px solid #30363d;
+      outline: none;
+      color: #8b949e;
+      font: inherit;
+      font-size: 11px;
+      text-align: right;
+    }
+
+    #editor-text {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      color: #e6edf3;
+      font: inherit;
+      font-size: 12px;
+      padding: 6px 10px;
+      line-height: 1.5;
+    }
+
+    /* ── Quick-action bar ── */
+    #quickbar {
+      display: flex;
+      gap: 6px;
+      padding: 8px 16px;
+      border-bottom: 1px solid #30363d;
+      flex-wrap: wrap;
+    }
+
+    #quickbar input[type="text"] {
+      background: #21262d;
+      border: 1px solid #30363d;
+      border-radius: 4px;
+      color: #e6edf3;
+      font: inherit;
+      font-size: 11px;
+      padding: 3px 8px;
+      width: 200px;
+      outline: none;
+    }
+    #quickbar input[type="text"]:focus { border-color: #58a6ff; }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #30363d; border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- Sidebar: file tree -->
+<div id="sidebar">
+  <h2>📂 IndexedFS</h2>
+  <div id="tree"></div>
+</div>
+
+<!-- Main area -->
+<div id="main">
+
+  <!-- Quick-action bar -->
+  <div id="quickbar">
+    <input type="text" id="qa-path" placeholder="/path/to/file-or-dir" value="/readme.txt" />
+    <button onclick="qa_mkdir()">mkdir</button>
+    <button onclick="qa_ls()">ls</button>
+    <button onclick="qa_stat()">stat</button>
+    <button onclick="qa_read()">read</button>
+    <button class="danger" onclick="qa_rm()">rm</button>
+    <input type="text" id="qa-dst" placeholder="/destination" value="/moved.txt" />
+    <button onclick="qa_mv()">mv</button>
+  </div>
+
+  <!-- Terminal output + input -->
+  <div id="terminal">
+    <div id="output"></div>
+    <div id="input-row">
+      <span class="prompt-label">ifs&nbsp;❯</span>
+      <input id="cmd-input" type="text" placeholder="mkdir /foo  |  write /foo/bar.txt  |  read /foo/bar.txt  |  ls /  |  stat /foo  |  rm /foo  |  mv /a /b" autocomplete="off" spellcheck="false" />
+    </div>
+  </div>
+
+  <!-- Editor panel -->
+  <div id="editor-panel">
+    <div id="editor-header">
+      <span>✏️ write</span>
+      <div id="editor-meta" style="display:flex;align-items:center;gap:8px;">
+        <span style="color:#8b949e">path:</span>
+        <input id="editor-path" type="text" value="/readme.txt" />
+        <span style="color:#8b949e">offset:</span>
+        <input id="editor-offset" type="number" value="0" min="0" />
+      </div>
+      <div class="btns">
+        <button class="primary" onclick="editorWrite()">Write</button>
+        <button onclick="editorClear()">Clear</button>
+      </div>
+    </div>
+    <div id="editor-body">
+      <textarea id="editor-text" placeholder="Type content here, then click Write…">Hello from IndexedFS! 🗂️
+
+This is a distributed, content-addressable, RLE-optimized file system
+running entirely inside your browser using IndexedDB + WebLocks.
+</textarea>
+    </div>
+  </div>
+
+</div>
+
+<script type="module">
+  import * as fs from './index.js';
+
+  // ── Boot ────────────────────────────────────────────────────────────────
+  const out   = document.getElementById('output');
+  const input = document.getElementById('cmd-input');
+
+  function print(text, cls = '') {
+    const d = document.createElement('div');
+    d.className = 'out-line' + (cls ? ' ' + cls : '');
+    d.textContent = text;
+    out.appendChild(d);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function printCmd(cmd) {
+    const row = document.createElement('div');
+    row.className = 'line';
+    row.innerHTML = `<span class="prompt">ifs ❯</span><span class="cmd">${escHtml(cmd)}</span>`;
+    out.appendChild(row);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1024 ** 2) return (n / 1024).toFixed(1) + ' KB';
+    if (n < 1024 ** 3) return (n / 1024 ** 2).toFixed(1) + ' MB';
+    return (n / 1024 ** 3).toFixed(1) + ' GB';
+  }
+
+  function fmtDate(ts) {
+    return new Date(ts).toLocaleString();
+  }
+
+  // ── Initialise ─────────────────────────────────────────────────────────
+  print('Initialising IndexedFS…', 'info');
+  try {
+    await fs.init();
+    print('Ready. IndexedDB database "IndexedFS" opened.', 'ok');
+    print('Type a command below or use the quick-action bar above.', 'info');
+    print('', 'info');
+    print('Commands: mkdir <path>  write <path> [offset] <text>  read <path>', 'info');
+    print('          ls <path>  stat <path>  rm [-r] <path>  mv <src> <dst>', 'info');
+    print('', 'info');
+  } catch (e) {
+    print('Init failed: ' + e.message, 'err');
+  }
+
+  await refreshTree();
+
+  // ── Command parser ──────────────────────────────────────────────────────
+  input.addEventListener('keydown', async (e) => {
+    if (e.key !== 'Enter') return;
+    const raw = input.value.trim();
+    if (!raw) return;
+    input.value = '';
+    printCmd(raw);
+    await runCommand(raw);
+    await refreshTree();
+  });
+
+  async function runCommand(raw) {
+    const parts = tokenise(raw);
+    const cmd   = parts[0]?.toLowerCase();
+    const args  = parts.slice(1);
+
+    try {
+      switch (cmd) {
+        case 'mkdir': {
+          const path = args[0];
+          if (!path) { print('Usage: mkdir <path>', 'err'); return; }
+          const entry = await fs.mkdir(path);
+          print(`Directory created: ${path}  (id ${entry.id})`, 'ok');
+          break;
+        }
+
+        case 'write': {
+          // write <path> [offset] <text…>
+          const path = args[0];
+          if (!path) { print('Usage: write <path> [offset] <text>', 'err'); return; }
+          let offset = 0;
+          let text;
+          if (args.length >= 3 && !isNaN(Number(args[1]))) {
+            offset = Number(args[1]);
+            text = args.slice(2).join(' ');
+          } else {
+            text = args.slice(1).join(' ');
+          }
+          const data = new TextEncoder().encode(text);
+          const entry = await fs.write(path, offset, data);
+          print(`Wrote ${data.length} B at offset ${offset} → ${path}  (size now ${fmtSize(entry.size)})`, 'ok');
+          break;
+        }
+
+        case 'read': {
+          const path   = args[0];
+          if (!path) { print('Usage: read <path> [offset] [length]', 'err'); return; }
+          const offset = args[1] != null ? Number(args[1]) : 0;
+          const length = args[2] != null ? Number(args[2]) : Infinity;
+          await readAndPrint(path, offset, length);
+          break;
+        }
+
+        case 'ls': {
+          const path = args[0] || '/';
+          const entries = await fs.ls(path);
+          if (entries.length === 0) { print(`(empty)`, 'info'); return; }
+          const longest = Math.max(...entries.map(e => e.name.length));
+          for (const e of entries) {
+            const icon = e.type === 'directory' ? '📁' : '📄';
+            const name = e.name.padEnd(longest + 2);
+            const size = e.type === 'file' ? fmtSize(e.size).padStart(8) : '       -';
+            print(`  ${icon}  ${name}  ${size}  ${fmtDate(e.mtime)}`);
+          }
+          break;
+        }
+
+        case 'stat': {
+          const path = args[0];
+          if (!path) { print('Usage: stat <path>', 'err'); return; }
+          const s = await fs.stat(path);
+          print(`      id: ${s.id}`, 'data');
+          print(`    name: ${s.name || '(root)'}`, 'data');
+          print(`    type: ${s.type}`, 'data');
+          print(`    size: ${fmtSize(s.size)}  (${s.size} bytes)`, 'data');
+          print(`   ctime: ${fmtDate(s.ctime)}`, 'data');
+          print(`   mtime: ${fmtDate(s.mtime)}`, 'data');
+          print(` version: ${s.version}`, 'data');
+          break;
+        }
+
+        case 'rm': {
+          const recursive = args.includes('-r') || args.includes('--recursive');
+          const path = args.find(a => !a.startsWith('-'));
+          if (!path) { print('Usage: rm [-r] <path>', 'err'); return; }
+          await fs.rm(path, { recursive });
+          print(`Removed: ${path}`, 'ok');
+          break;
+        }
+
+        case 'mv': {
+          const [src, dst] = args;
+          if (!src || !dst) { print('Usage: mv <src> <dst>', 'err'); return; }
+          await fs.mv(src, dst);
+          print(`Moved: ${src} → ${dst}`, 'ok');
+          break;
+        }
+
+        case 'clear':
+          out.innerHTML = '';
+          break;
+
+        case 'demo':
+          await runDemo();
+          break;
+
+        case 'help':
+          print('Commands:', 'info');
+          print('  mkdir <path>                   — create directory', 'info');
+          print('  write <path> [offset] <text>   — write text to file', 'info');
+          print('  read  <path> [offset] [length] — read file contents', 'info');
+          print('  ls    <path>                   — list directory', 'info');
+          print('  stat  <path>                   — file/dir metadata', 'info');
+          print('  rm [-r] <path>                 — remove file or dir', 'info');
+          print('  mv <src> <dst>                 — move / rename', 'info');
+          print('  demo                           — run a scripted demo', 'info');
+          print('  clear                          — clear output', 'info');
+          break;
+
+        default:
+          print(`Unknown command: ${cmd}. Type 'help' for a list.`, 'err');
+      }
+    } catch (e) {
+      print(`Error [${e.code ?? 'ERR'}]: ${e.message}`, 'err');
+    }
+  }
+
+  async function readAndPrint(path, offset, length) {
+    const stream = fs.read(path, offset, length);
+    const reader = stream.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode(); // flush
+    if (text.length === 0) { print('(empty file)', 'info'); return; }
+    const lines = text.split('\n');
+    for (const l of lines) print('  ' + l, 'data');
+    print(`  ── ${text.length} chars read from ${path}`, 'info');
+  }
+
+  // ── Scripted demo ───────────────────────────────────────────────────────
+  async function runDemo() {
+    const steps = [
+      ['mkdir', '/projects'],
+      ['mkdir', '/projects/indexedfs'],
+      ['write', '/projects/indexedfs/readme.md', 0,
+        '# IndexedFS\n\nA distributed, content-addressable browser file system.\n'],
+      ['write', '/projects/indexedfs/notes.txt', 0,
+        'Block size: 128 KB\nZero-block deduplication: enabled\nRLE metadata: enabled\n'],
+      ['ls', '/projects/indexedfs'],
+      ['stat', '/projects/indexedfs/readme.md'],
+      ['read', '/projects/indexedfs/readme.md'],
+      ['write', '/projects/indexedfs/readme.md', 39,
+        'Built on IndexedDB + WebLocks + BroadcastChannel.\n'],
+      ['read', '/projects/indexedfs/readme.md'],
+      ['mv', '/projects/indexedfs/notes.txt', '/projects/indexedfs/NOTES.txt'],
+      ['ls', '/projects/indexedfs'],
+      ['rm', '-r', '/projects'],
+      ['ls', '/'],
+    ];
+
+    print('── Running demo ──────────────────────────────────', 'warn');
+    for (const step of steps) {
+      const raw = step.join(' ');
+      printCmd(raw);
+      await runCommand(raw);
+      await refreshTree();
+      await new Promise(r => setTimeout(r, 120));
+    }
+    print('── Demo complete ─────────────────────────────────', 'warn');
+  }
+
+  // ── Quick-action bar helpers ────────────────────────────────────────────
+  window.qa_mkdir = async () => {
+    const p = document.getElementById('qa-path').value.trim();
+    if (!p) return;
+    printCmd(`mkdir ${p}`);
+    await runCommand(`mkdir ${p}`);
+    await refreshTree();
+  };
+
+  window.qa_ls = async () => {
+    const p = document.getElementById('qa-path').value.trim() || '/';
+    printCmd(`ls ${p}`);
+    await runCommand(`ls ${p}`);
+  };
+
+  window.qa_stat = async () => {
+    const p = document.getElementById('qa-path').value.trim();
+    if (!p) return;
+    printCmd(`stat ${p}`);
+    await runCommand(`stat ${p}`);
+  };
+
+  window.qa_read = async () => {
+    const p = document.getElementById('qa-path').value.trim();
+    if (!p) return;
+    printCmd(`read ${p}`);
+    await runCommand(`read ${p}`);
+  };
+
+  window.qa_rm = async () => {
+    const p = document.getElementById('qa-path').value.trim();
+    if (!p) return;
+    if (!confirm(`Remove "${p}"?`)) return;
+    printCmd(`rm -r ${p}`);
+    await runCommand(`rm -r ${p}`);
+    await refreshTree();
+  };
+
+  window.qa_mv = async () => {
+    const src = document.getElementById('qa-path').value.trim();
+    const dst = document.getElementById('qa-dst').value.trim();
+    if (!src || !dst) return;
+    printCmd(`mv ${src} ${dst}`);
+    await runCommand(`mv ${src} ${dst}`);
+    await refreshTree();
+  };
+
+  // ── Editor ──────────────────────────────────────────────────────────────
+  window.editorWrite = async () => {
+    const path   = document.getElementById('editor-path').value.trim();
+    const offset = Number(document.getElementById('editor-offset').value) || 0;
+    const text   = document.getElementById('editor-text').value;
+    if (!path) { print('Editor: path is empty', 'err'); return; }
+    printCmd(`write ${path} ${offset} <editor content>`);
+    try {
+      const data = new TextEncoder().encode(text);
+      const entry = await fs.write(path, offset, data);
+      print(`Wrote ${data.length} B at offset ${offset} → ${path}  (size now ${fmtSize(entry.size)})`, 'ok');
+      await refreshTree();
+    } catch (e) {
+      print(`Error [${e.code ?? 'ERR'}]: ${e.message}`, 'err');
+    }
+  };
+
+  window.editorClear = () => {
+    document.getElementById('editor-text').value = '';
+  };
+
+  // ── File tree ───────────────────────────────────────────────────────────
+  async function refreshTree() {
+    const container = document.getElementById('tree');
+    container.innerHTML = '';
+    try {
+      await buildTree(container, '/', 0);
+    } catch { /* fs might not be ready yet */ }
+  }
+
+  async function buildTree(container, path, depth) {
+    let entries;
+    try { entries = await fs.ls(path); } catch { return; }
+
+    const sorted = [...entries].sort((a, b) => {
+      if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    for (const e of sorted) {
+      const fullPath = (path === '/' ? '' : path) + '/' + e.name;
+      const item = document.createElement('div');
+      item.className = `tree-item ${e.type}`;
+      item.style.paddingLeft = (16 + depth * 14) + 'px';
+      item.innerHTML =
+        `<span class="icon">${e.type === 'directory' ? '📁' : '📄'}</span>` +
+        `<span class="name">${escHtml(e.name)}</span>` +
+        (e.type === 'file' ? `<span class="size">${fmtSize(e.size)}</span>` : '');
+
+      item.addEventListener('click', async () => {
+        document.querySelectorAll('.tree-item').forEach(i => i.classList.remove('selected'));
+        item.classList.add('selected');
+        document.getElementById('qa-path').value = fullPath;
+        document.getElementById('editor-path').value = fullPath;
+        if (e.type === 'file') {
+          printCmd(`read ${fullPath}`);
+          await runCommand(`read ${fullPath}`);
+        }
+      });
+
+      container.appendChild(item);
+
+      if (e.type === 'directory') {
+        await buildTree(container, fullPath, depth + 1);
+      }
+    }
+  }
+
+  // ── Helpers ─────────────────────────────────────────────────────────────
+  /** Tokenise a command line, respecting single/double quotes. */
+  function tokenise(raw) {
+    const tokens = [];
+    let cur = '';
+    let inQ = null;
+    for (const ch of raw) {
+      if (inQ) {
+        if (ch === inQ) { inQ = null; }
+        else { cur += ch; }
+      } else if (ch === '"' || ch === "'") {
+        inQ = ch;
+      } else if (ch === ' ') {
+        if (cur) { tokens.push(cur); cur = ''; }
+      } else {
+        cur += ch;
+      }
+    }
+    if (cur) tokens.push(cur);
+    return tokens;
+  }
+
+  // Focus the input on load.
+  input.focus();
+</script>
+</body>
+</html>
